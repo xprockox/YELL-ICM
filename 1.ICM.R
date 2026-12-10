@@ -1,6 +1,17 @@
-### Integrated Community Model (ICM)
-### Combines elk IPM + wolf IPM in one NIMBLE model
-### Last updated: Oct. 2, 2026
+################################################################################
+### ------------------ Integrated Community Model (ICM) -------------------- ###
+### -------------------- Last updated: Dec. 10, 2026 ----------------------- ###
+### -------------------- Contact: xprockox@gmail.com ----------------------- ###
+################################################################################
+
+### Contains:
+###   1. Elk IPM
+###   2. Wolf IPM
+###   3. Grizzly bear state-space model
+###   4. Bison state-space model
+###   5. Cougar state-space model
+###   6. Elk and wolf survival regression models
+###   7. Aspen regressions
 
 ################################################################################
 ############################ Packages and settings #############################
@@ -17,14 +28,14 @@ library(parallel)
 wolf_range <- "full" # can be "NR" or "full"
 grizzly_range <- "elk_mcp" # can be "NR", "park", "elk_mcp", or "full"
 drop_regression_years <- 1995:2001
-# drop intial years 95-01 because 
+# drop intial years (1995-2001) because 
 # (a) years 1995-1997 were heavily influenced by humans (esp. wolves) 
 # (b) MODIS data only goes back to 2001
 # (c) elk collar data only goes back to 2001
 # (c) MODIS data is lagged in regressions, so the 2002 regressions rely on 2001 data
 
 ################################################################################
-################################## Helpers #####################################
+########################### Helper functions ###################################
 ################################################################################
 
 # reconstruct matrix identifying when a collared individual was first seen
@@ -211,6 +222,33 @@ n_years <- nrow(elk_dat_n)
 if (n_years != nrow(wolf_pop)) {
   stop("Elk and wolf year counts do not match after alignment.")
 }
+
+################################################################################
+############################## Load aspen data #################################
+################################################################################
+aspen_dat <- read.csv('data/aspen_annual_data.csv')
+
+# align aspen data to community years
+aspen_dat <- tibble(year = community_years) %>%
+  left_join(aspen_dat, by = "year")
+
+stopifnot(
+  nrow(aspen_dat) == n_years,
+  all(aspen_dat$year == community_years)
+)
+
+# identify years without aspen observations
+aspen_dat %>%
+  filter(is.na(n_over_120_per_plot)) %>%
+  pull(year)
+
+# prepare aspen response for NIMBLE
+aspen_log_R_data <- log(aspen_dat$n_over_120_per_plot)
+
+# exclude observations prior to the modeled period
+aspen_log_R_data[
+  seq_len(regression_start_idx - 2)
+] <- NA_real_
 
 ################################################################################
 ############################### Build M-arrays #################################
@@ -607,7 +645,7 @@ icm_code <- nimbleCode({
     griz_N_std[t] <- (griz_N[t] - griz_N_mean) / griz_N_sd
   }
   
-  # priors for grizzly process covariates (uncomment as added)
+  # priors for grizzly process covariates (uncomment as more are added)
   beta1_griz_elkCalves ~ dnorm(0, 1 / 1^2)
   # beta2_griz_x2 ~ dnorm(0, 1 / 0.3^2)
   # beta3_griz_x3 ~ dnorm(0, 1 / 0.3^2)
@@ -655,7 +693,7 @@ icm_code <- nimbleCode({
     bison_N_std[t] <- (bison_N[t] - bison_N_mean) / bison_N_sd
   }
   
-  # priors for bison process covariates (uncomment as added)
+  # priors for bison process covariates (uncomment as more are added)
   beta1_bison_cull ~ dnorm(0, 1 / 1^2)
   # beta2_bison_x2 ~ dnorm(0, 1 / 0.3^2)
   # beta3_bison_x3 ~ dnorm(0, 1 / 0.3^2)
@@ -703,7 +741,7 @@ icm_code <- nimbleCode({
     cougar_N_std[t] <- (cougar_N[t] - cougar_N_mean) / cougar_N_sd
   }
   
-  # priors for cougar process covariates (uncomment as added)
+  # priors for cougar process covariates (uncomment as more are added)
   beta1_cougar_elk ~ dnorm(0, 1 / 1^2)
   # beta2_cougar_x2 ~ dnorm(0, 1 / 0.3^2)
   # beta3_cougar_x3 ~ dnorm(0, 1 / 0.3^2)
@@ -866,6 +904,51 @@ icm_code <- nimbleCode({
       beta3_wadSurv_wolfN * wolf_N_tot_std[t - 1] + # density dependence
       eps_wolf_s_a[t]
   }
+  
+  ###############################################################
+  ######### -------------- ASPEN SUBMODEL ------------- #########
+  ###############################################################
+  
+  # regression priors
+  beta0_aspen ~ dnorm(0, 1 / 1.5^2)
+  beta1_aspen_elkN ~ dnorm(0, 1 / 1^2)
+  beta2_aspen_bisonN ~ dnorm(0, 1 / 1^2)
+  
+  # temporal persistence
+  phi_aspen ~ dbeta(2, 2)
+  
+  # residual variation
+  aspen_sigma ~ dunif(0.01, 2)
+  aspen_tau <- 1 / aspen_sigma^2
+  
+  # initial aspen state
+  aspen_log_R[regression_start_idx - 1] ~ dnorm(0, 1 / 2^2)
+  
+  # aspen dynamics
+  for (t in regression_start_idx:n_years) {
+    
+    # equilibrium recruited stem density
+    aspen_log_K[t] <-
+      beta0_aspen +
+      beta1_aspen_elkN * elk_N_female_std[t - 1] +
+      beta2_aspen_bisonN * bison_N_std[t - 1]
+    
+    # expected annual recruited stem density (log scale)
+    aspen_mu[t] <-
+      phi_aspen * aspen_log_R[t - 1] +
+      (1 - phi_aspen) * aspen_log_K[t]
+    
+    # stochastic aspen dynamics
+    aspen_log_R[t] ~ dnorm(aspen_mu[t], aspen_tau)
+    
+    # back-transform to natural scale
+    aspen_R[t] <- exp(aspen_log_R[t])
+    aspen_K[t] <- exp(aspen_log_K[t])
+    
+    # conditional expected density
+    aspen_expected_R[t] <-
+      exp(aspen_mu[t] + aspen_sigma^2 / 2)
+  }
 })
 
 ################################################################################
@@ -923,6 +1006,8 @@ icm_data <- list(
   wolf_rel_p = wolf_p$releases,
   wolf_marray_a = wolf_a$marray,
   wolf_rel_a = wolf_a$releases,
+  # aspen
+  aspen_log_R = aspen_log_R_data,
   # covars
   winterSeverity = covars_std$winter_severity,
   annualNpp_std = covars_std$annual_npp,
@@ -1008,6 +1093,24 @@ make_icm_inits <- function() {
     mean(bison$NR_Bison, na.rm = TRUE),
     bison$NR_Bison
   )
+  
+  aspen_log_R_init <- log(aspen_dat$n_over_120_per_plot)
+  
+  aspen_log_R_init <- approx(
+    x = community_years,
+    y = aspen_log_R_init,
+    xout = community_years,
+    rule = 2
+  )$y
+  
+  # only initialize missing nodes within the modeled period
+  aspen_log_R_init[
+    !is.na(aspen_dat$n_over_120_per_plot)
+  ] <- NA
+  
+  aspen_log_R_init[
+    seq_len(regression_start_idx - 2)
+  ] <- NA
   
   list(
     # elk demography
@@ -1104,7 +1207,15 @@ make_icm_inits <- function() {
     sigma_wpup = 0.1,
     sigma_wad = 0.1,
     eps_wolf_s_p = c(0, rep(0, n_years - 1)),
-    eps_wolf_s_a = c(0, rep(0, n_years - 1))
+    eps_wolf_s_a = c(0, rep(0, n_years - 1)),
+    
+    # aspen covariates
+    beta0_aspen = 0.6,
+    beta1_aspen_elkN = -1,
+    beta2_aspen_bisonN = 0.3,
+    phi_aspen = 0.35,
+    aspen_sigma = 0.4,
+    aspen_log_R = aspen_log_R_init
   )
 }
 
@@ -1178,6 +1289,16 @@ icm_params <- c(
   
   # wolf errors
   "sigma_wpup", "sigma_wad", "eps_wolf_s_p", "eps_wolf_s_a",
+  
+  # aspen
+  "beta0_aspen",
+  "beta1_aspen_elkN",
+  "beta2_aspen_bisonN",
+  "phi_aspen",
+  "aspen_sigma",
+  "aspen_R",
+  "aspen_K",
+  "aspen_expected_R",
   
   # all remaining parameters must be monitored to retroactively calculate WAIC
   'logit_elk_p_13', 'elk_sigma_obs_female', 'wolf_sigma_obs', 'logit_elk_s_ya', 
