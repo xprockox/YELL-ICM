@@ -363,7 +363,8 @@ make_coef_density_plot_stacked <- function(
       "Winter severity",
       "Annual NPP",
       "Browndown",
-      "PDSI"
+      "PDSI",
+      "Harvest"
     ),
     model_order = c(
       "Calf survival",
@@ -464,6 +465,11 @@ make_coef_density_plot_stacked <- function(
           pretty,
           regex("winter severity effect", ignore_case = TRUE)
         ) ~ "Winter severity",
+        
+        str_detect(
+          pretty,
+          regex("harvest effect", ignore_case = TRUE)
+        ) ~ "Harvest",
         
         str_detect(
           pretty,

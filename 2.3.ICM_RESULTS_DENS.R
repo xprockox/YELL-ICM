@@ -16,7 +16,7 @@ library(stringr)
 ################################################################################
 
 # load model results
-load("data/outputs/ICM_parallel_output_2026-07-24.RData")
+load("data/outputs/ICM_output_2026-10-02.RData")
 
 ################################################################################
 #########---------------------- Settings -----------------------################
@@ -44,7 +44,7 @@ dens_coefs_wolf <- "all"
 ################################################################################
 
 # load model results
-source("ICM_RESULTS_HELPER_FUNCTIONS.R")
+source("2.0.ICM_RESULTS_HELPER_FUNCTIONS.R")
 
 ################################################################################
 #########---------------- Coefficient labels -------------------################
@@ -68,6 +68,7 @@ pretty_coef_labels <- c(
   beta6_yaSurv_annualNpp = "YA survival annual NPP effect",
   beta7_yaSurv_browndown = "YA survival browndown effect",
   beta8_yaSurv_pdsi = "YA survival PDSI effect",
+  beta9_yaSurv_harvest = "YA survival harvest effect",
   
   # elk old-adult survival
   beta0_oaSurv = "OA survival intercept",
@@ -78,6 +79,7 @@ pretty_coef_labels <- c(
   beta6_oaSurv_annualNpp = "OA survival annual NPP effect",
   beta7_oaSurv_browndown = "OA survival browndown effect",
   beta8_oaSurv_pdsi = "OA survival PDSI effect",
+  beta9_oaSurv_harvest = "OA survival harvest effect",
   
   # wolf pup survival
   beta0_wpupSurv = "Wolf pup survival intercept",
@@ -122,7 +124,8 @@ elk_model_specs <- list(
       elk_N_female = "beta5_yaSurv_elkN",
       annual_npp = "beta6_yaSurv_annualNpp",
       browndown_onset_greenness_min = "beta7_yaSurv_browndown",
-      summer_avg_pdsi = "beta8_yaSurv_pdsi"
+      summer_avg_pdsi = "beta8_yaSurv_pdsi",
+      elk_harvest = "beta9_yaSurv_harvest"
     )
   ),
   
@@ -135,7 +138,8 @@ elk_model_specs <- list(
       elk_N_female = "beta5_oaSurv_elkN",
       annual_npp = "beta6_oaSurv_annualNpp",
       browndown_onset_greenness_min = "beta7_oaSurv_browndown",
-      summer_avg_pdsi = "beta8_oaSurv_pdsi"
+      summer_avg_pdsi = "beta8_oaSurv_pdsi",
+      elk_harvest = "beta9_oaSurv_harvest"
     )
   )
 )
@@ -225,7 +229,8 @@ elk_coef_plot <- make_coef_density_plot_stacked(
     "Winter severity",
     "Annual NPP",
     "Browndown",
-    "PDSI"
+    "PDSI",
+    "Harvest"
   ),
   model_order = c(
     "Calf survival",
@@ -251,7 +256,8 @@ ya_coef_plot <- make_coef_density_plot_stacked(
     "Winter severity",
     "Annual NPP",
     "Browndown",
-    "PDSI"
+    "PDSI",
+    "Harvest"
   ),
   model_order = "YA survival",
   scale_factor = 0.35
