@@ -1,7 +1,68 @@
-### Integrated Community Model (ICM)
-### Results helper functions
-### Last updated: July 26, 2026
-### xprockox@gmail.com
+################################################################################
+### ------------------ Integrated Community Model (ICM) -------------------- ###
+### --------------------- Results helper functions ------------------------- ###
+### -------------------- Last updated: Dec. 11, 2026 ----------------------- ###
+### -------------------- Contact: xprockox@gmail.com ----------------------- ###
+################################################################################
+
+### Contains functions that perform the following:
+###
+###   1. General helper functions
+###       a. Clean MCMC samples (clean_mcmc_samples())
+###
+###   2. Validation (observed data vs. model results)
+###       a. Extract posterior abundance summaries
+###          (extract_abundance_summary())
+###       b. Convert observed data to long format
+###          (make_observed_long())
+###       c. Plot posterior estimates against observed values
+###          (plot_validation())
+###
+###   3. Posterior coefficient density plots
+###       a. Resolve coefficient selection criteria
+###          (resolve_coef_keep())
+###       b. Extract stage-specific coefficient names
+###          (get_stage_coef_names())
+###       c. Extract coefficient names across all model components
+###          (get_all_model_coef_names())
+###       d. Plot stacked posterior coefficient densities
+###          (make_coef_density_plot_stacked())
+###       e. Plot individual posterior coefficient densities
+###          (make_single_coef_density_plot())
+###
+###   4. Parameter utilities
+###       a. Identify and order indexed posterior columns
+###          (get_indexed_columns())
+###       b. Extract posterior draws for indexed parameters
+###          (get_indexed_draws())
+###       c. Summarize indexed posterior parameters by year
+###          (summarize_indexed_parameter())
+###       d. Check whether a posterior coefficient exists
+###          (coefficient_available())
+###
+###   5. Survival-abundance relationships
+###       a. Construct annual survival-abundance points
+###          (make_survival_abundance_points())
+###       b. Construct conditional regression curves
+###          (make_survival_abundance_curve())
+###       c. Plot survival-abundance relationships
+###          (plot_survival_abundance())
+###       d. Construct conditional survival-abundance points
+###          (make_conditional_points())
+###       e. Construct lagged annual abundance summaries
+###          (make_lagged_abundance_df())
+###
+###   6. Elasticity analyses
+###       a. Extract annual posterior summaries for indexed parameters
+###          (extract_indexed_summary())
+###
+###   7. Qualitative summaries
+###       a. Classify posterior evidence using nested credible intervals
+###          (classify_evidence())
+###       b. Extract posterior abundance summaries
+###          (extract_abundance_summary())
+###       c. Format posterior evidence for console output
+###          (format_evidence_lines())
 
 ################################################################################
 #########------------------ Helper functions --------------------###############

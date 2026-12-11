@@ -1,7 +1,14 @@
-### Integrated Community Model (ICM)
-### Abundance validation plots
-### Last updated: July 26, 2026
-### xprockox@gmail.com
+################################################################################
+### ------------------ Integrated Community Model (ICM) -------------------- ###
+### -------------------- Abundance validation plots ------------------------ ###
+### -------------------- Last updated: Dec. 11, 2026 ----------------------- ###
+### -------------------- Contact: xprockox@gmail.com ----------------------- ###
+################################################################################
+
+### This script does the following:
+###   1. Cleans and extracts posterior summaries
+###   2. Converts observation data into long format
+###   3. Plots posterior estimates against observed data
 
 ################################################################################
 #########------------------- Load packages ---------------------################
@@ -17,7 +24,7 @@ library(stringr)
 ################################################################################
 
 # load model results
-load("data/outputs/ICM_output_2026-10-02.RData")
+load("data/outputs/ICM_output_2026-12-10.RData")
 
 ################################################################################
 ############--------------- Load helper functions --------------################
@@ -35,6 +42,7 @@ plot_wolves <- TRUE
 plot_grizzlies <- TRUE
 plot_bison <- TRUE
 plot_cougars <- TRUE
+plot_aspen <- TRUE
 
 ################################################################################
 #########--------------------- Plot labels ---------------------################
@@ -51,6 +59,12 @@ wolf_stage_map <- c(
   wolf_N_p = "Pups",
   wolf_N_a = "Adults",
   wolf_N_tot = "Total Wolves"
+)
+
+aspen_stage_map <- c(
+  aspen_R = "Realized density",
+  aspen_expected_R = "Conditional expected density",
+  aspen_K = "Equilibrium density"
 )
 
 ################################################################################
@@ -120,6 +134,17 @@ cougar_N_summ <- extract_abundance_summary(
   )
 )
 
+aspen_R_summ <- extract_abundance_summary(
+  mcmc_obj = icm_clean,
+  params = c(
+    "aspen_R",
+    "aspen_expected_R",
+    "aspen_K"
+  ),
+  years = community_years,
+  stage_map = aspen_stage_map
+)
+
 ################################################################################
 #########------------------ Observed datasets ------------------################
 ################################################################################
@@ -172,6 +197,25 @@ cougar_obs_long <- make_observed_long(
   cols_map = c(
     cougar_N = "Cougar abundance"
   )
+)
+
+aspen_obs_long <- make_observed_long(
+  data = aspen_dat,
+  year_col = "year",
+  cols_map = c(
+    n_over_120_per_plot = "Conditional expected density"
+  )
+)
+
+aspen_obs_long <- bind_rows(
+  aspen_obs_long %>%
+    mutate(stage = "Realized density"),
+  
+  aspen_obs_long %>%
+    mutate(stage = "Conditional expected density"),
+  
+  aspen_obs_long %>%
+    mutate(stage = "Equilibrium density")
 )
 
 ################################################################################
@@ -247,6 +291,85 @@ if (plot_cougars) {
   cougar_validation_plot <- NULL
 }
 
+if (plot_aspen) {
+  
+  aspen_validation_plot <- plot_validation(
+    summary_df = aspen_R_summ,
+    observed_df = aspen_obs_long,
+    title = "Aspen posterior density estimates with observed data",
+    y_label = "Stems > 120 cm per plot"
+  )
+  
+} else {
+  
+  aspen_validation_plot <- NULL
+}
+
+if (plot_aspen) {
+  
+  aspen_dynamics_plot <- ggplot(
+    aspen_R_summ,
+    aes(
+      x = year,
+      y = mean,
+      color = stage,
+      fill = stage
+    )
+  ) +
+    geom_ribbon(
+      aes(
+        ymin = low,
+        ymax = high
+      ),
+      alpha = 0.15,
+      color = NA
+    ) +
+    geom_line(
+      linewidth = 0.9
+    ) +
+    geom_point(
+      data = aspen_dat,
+      aes(
+        x = year,
+        y = n_over_120_per_plot
+      ),
+      inherit.aes = FALSE,
+      color = "black",
+      size = 2,
+      na.rm = TRUE
+    ) +
+    scale_color_manual(
+      values = c(
+        "Realized density" = "grey40",
+        "Conditional expected density" = "forestgreen",
+        "Equilibrium density" = "steelblue"
+      )
+    ) +
+    scale_fill_manual(
+      values = c(
+        "Realized density" = "grey40",
+        "Conditional expected density" = "forestgreen",
+        "Equilibrium density" = "steelblue"
+      )
+    ) +
+    theme_bw() +
+    labs(
+      x = "Year",
+      y = "Stems > 120 cm per plot",
+      color = NULL,
+      fill = NULL,
+      title = "Estimated aspen recruitment dynamics",
+      subtitle = "Posterior means and 95% credible intervals; observations in black"
+    ) +
+    theme(
+      legend.position = "bottom"
+    )
+  
+} else {
+  
+  aspen_dynamics_plot <- NULL
+}
+
 ################################################################################
 #########--------------------- View plots -----------------------###############
 ################################################################################
@@ -256,6 +379,8 @@ wolf_validation_plot
 griz_validation_plot
 bison_validation_plot
 cougar_validation_plot
+aspen_validation_plot
+aspen_dynamics_plot
 
 ################################################################################
 ################################################################################
