@@ -52,16 +52,22 @@
 ###       e. Construct lagged annual abundance summaries
 ###          (make_lagged_abundance_df())
 ###
-###   6. Elasticity analyses
+###   6. Aspen-abundance relationships
+###       a. Construct annual aspen-abundance points
+###          (make_aspen_abundance_points())
+###       b. Construct conditional aspen regression curves
+###          (make_aspen_abundance_curve())
+###       c. Plot aspen-abundance relationships
+###          (plot_aspen_abundance())
+###
+###   7. Elasticity analyses
 ###       a. Extract annual posterior summaries for indexed parameters
 ###          (extract_indexed_summary())
 ###
-###   7. Qualitative summaries
+###   8. Qualitative summaries
 ###       a. Classify posterior evidence using nested credible intervals
 ###          (classify_evidence())
-###       b. Extract posterior abundance summaries
-###          (extract_abundance_summary())
-###       c. Format posterior evidence for console output
+###       b. Format posterior evidence for console output
 ###          (format_evidence_lines())
 
 ################################################################################
@@ -121,27 +127,31 @@ clean_mcmc_samples <- function(chain_samples) {
 #########-------------- Validation helper functions -------------###############
 ################################################################################
 
-# Extract posterior summaries for indexed abundance parameters
+# Extract summaries for indexed abundance parameters
 extract_abundance_summary <- function(mcmc_obj,
                                       params,
                                       years,
                                       stage_map) {
   
-  # Keep only parameters that are present in the posterior samples
+  posterior_names <- colnames(as.matrix(mcmc_obj))
+  
   available_params <- params[
     vapply(
       params,
-      function(x) {
+      function(parameter) {
         any(str_detect(
-          colnames(as.matrix(mcmc_obj)),
-          paste0("^", x, "\\[")
+          posterior_names,
+          paste0("^", parameter, "\\[")
         ))
       },
       logical(1)
     )
   ]
   
-  missing_params <- setdiff(params, available_params)
+  missing_params <- setdiff(
+    params,
+    available_params
+  )
   
   if (length(missing_params) > 0) {
     message(
@@ -151,7 +161,7 @@ extract_abundance_summary <- function(mcmc_obj,
   }
   
   if (length(available_params) == 0) {
-    return(NULL)
+    stop("None of the requested abundance parameters were found.")
   }
   
   MCMCsummary(
@@ -161,19 +171,29 @@ extract_abundance_summary <- function(mcmc_obj,
     as.data.frame() %>%
     rownames_to_column("parameter") %>%
     mutate(
-      parameter_base = str_extract(parameter, "^[^\\[]+"),
+      parameter_base = str_extract(
+        parameter,
+        "^[^\\[]+"
+      ),
       year_index = as.integer(
-        str_extract(parameter, "(?<=\\[)\\d+(?=\\])")
+        str_extract(
+          parameter,
+          "(?<=\\[)\\d+(?=\\])"
+        )
       )
     ) %>%
     transmute(
-      stage = recode(parameter_base, !!!stage_map),
+      stage = recode(
+        parameter_base,
+        !!!stage_map
+      ),
       year = years[year_index],
       mean = mean,
       low = `2.5%`,
       high = `97.5%`
     )
 }
+
 
 
 # Convert observed abundance data to long format
@@ -432,7 +452,8 @@ make_coef_density_plot_stacked <- function(
       "YA survival",
       "OA survival",
       "Wolf pup survival",
-      "Wolf adult survival"
+      "Wolf adult survival",
+      "Aspen density"
     ),
     scale_factor = 0.35) {
   
@@ -483,6 +504,7 @@ make_coef_density_plot_stacked <- function(
         str_detect(pretty, "^OA survival") ~ "OA survival",
         str_detect(pretty, "^Wolf pup survival") ~ "Wolf pup survival",
         str_detect(pretty, "^Wolf adult survival") ~ "Wolf adult survival",
+        str_detect(pretty, "^Aspen density") ~ "Aspen density",
         TRUE ~ "Other"
       ),
       
@@ -1156,6 +1178,222 @@ make_lagged_abundance_df <- function(post_mat,
     )
 }
 
+################################################################################
+#########--------------- Aspen-abundance functions --------------###############
+################################################################################
+
+make_aspen_abundance_points <- function(
+    post_mat,
+    model_specs,
+    predictor_name,
+    predictor_specs,
+    community_years,
+    regression_years) {
+  
+  predictor_spec <- predictor_specs[[predictor_name]]
+  
+  stage_spec <- model_specs[["Aspen density"]]
+  
+  abundance_summary <- summarize_indexed_parameter(
+    post_mat = post_mat,
+    parameter = predictor_spec$parameter,
+    years = community_years,
+    value_name = "abundance"
+  ) %>%
+    transmute(
+      predictor_year = year,
+      response_year = year + 1,
+      abundance,
+      abundance_low = low,
+      abundance_high = high
+    )
+  
+  aspen_draws <- get_indexed_draws(
+    post_mat = post_mat,
+    parameter = stage_spec$response_parameter
+  )
+  
+  year_indices <- as.integer(
+    str_extract(
+      colnames(aspen_draws),
+      "(?<=\\[)\\d+(?=\\])"
+    )
+  )
+  
+  aspen_summary <- tibble(
+    response_year = community_years[year_indices],
+    density = colMeans(aspen_draws),
+    density_low = apply(
+      aspen_draws,
+      2,
+      quantile,
+      probs = 0.025
+    ),
+    density_high = apply(
+      aspen_draws,
+      2,
+      quantile,
+      probs = 0.975
+    )
+  )
+  
+  aspen_summary %>%
+    inner_join(
+      abundance_summary,
+      by = "response_year"
+    ) %>%
+    filter(
+      response_year %in% regression_years
+    ) %>%
+    mutate(
+      predictor = predictor_name
+    )
+}
+
+make_aspen_abundance_curve <- function(
+    post_mat,
+    model_specs,
+    predictor_name,
+    predictor_specs,
+    point_df,
+    length_out = 200) {
+  
+  predictor_spec <- predictor_specs[[predictor_name]]
+  
+  stage_spec <- model_specs[["Aspen density"]]
+  
+  if (nrow(point_df) == 0) {
+    return(tibble())
+  }
+  
+  x_values <- seq(
+    min(point_df$abundance, na.rm = TRUE),
+    max(point_df$abundance, na.rm = TRUE),
+    length.out = length_out
+  )
+  
+  x_standardized <- (
+    x_values - predictor_spec$mean
+  ) / predictor_spec$sd
+  
+  coefficient <- unname(
+    stage_spec$terms[[predictor_name]]
+  )
+  
+  intercept_draws <- post_mat[
+    , stage_spec$intercept
+  ]
+  
+  coefficient_draws <- post_mat[
+    , coefficient
+  ]
+  
+  sigma_draws <- post_mat[
+    , stage_spec$sigma
+  ]
+  
+  # Hold nonfocal standardized predictors at zero
+  eta <- outer(
+    coefficient_draws,
+    x_standardized
+  ) + intercept_draws
+  
+  # Back-transform to expected stems per plot
+  density_draws <- exp(
+    eta + sigma_draws^2 / 2
+  )
+  
+  tibble(
+    abundance = x_values,
+    density = colMeans(density_draws),
+    density_low = apply(
+      density_draws,
+      2,
+      quantile,
+      probs = 0.025
+    ),
+    density_high = apply(
+      density_draws,
+      2,
+      quantile,
+      probs = 0.975
+    ),
+    predictor = predictor_name
+  )
+}
+
+plot_aspen_abundance <- function(
+    point_df,
+    curve_df,
+    x_label,
+    title) {
+  
+  if (nrow(point_df) == 0 || nrow(curve_df) == 0) {
+    message("No plot was created for: ", title)
+    return(NULL)
+  }
+  
+  ggplot(
+    point_df,
+    aes(
+      x = abundance,
+      y = density
+    )
+  ) +
+    geom_ribbon(
+      data = curve_df,
+      aes(
+        x = abundance,
+        ymin = density_low,
+        ymax = density_high
+      ),
+      inherit.aes = FALSE,
+      fill = "forestgreen",
+      alpha = 0.20
+    ) +
+    geom_line(
+      data = curve_df,
+      aes(
+        x = abundance,
+        y = density
+      ),
+      inherit.aes = FALSE,
+      color = "forestgreen",
+      linewidth = 1
+    ) +
+    geom_errorbar(
+      aes(
+        ymin = density_low,
+        ymax = density_high
+      ),
+      width = 0,
+      alpha = 0.55
+    ) +
+    geom_errorbarh(
+      aes(
+        xmin = abundance_low,
+        xmax = abundance_high
+      ),
+      height = 0,
+      alpha = 0.55
+    ) +
+    geom_point(
+      shape = 21,
+      fill = "gold",
+      color = "black",
+      size = 2.5
+    ) +
+    theme_classic() +
+    labs(
+      x = paste0(x_label, " in year t - 1"),
+      y = "Stems > 120 cm per plot in year t",
+      title = title,
+      subtitle = paste(
+        "Points show annual realized density and estimated abundance;",
+        "curve holds the nonfocal herbivore at its standardization mean"
+      )
+    )
+}
 
 ################################################################################
 #########--------------- Elasticity functions -------------------###############
@@ -1322,75 +1560,6 @@ classify_evidence <- function(draws) {
     )
   )
 }
-
-
-# Extract summaries for indexed abundance parameters
-extract_abundance_summary <- function(mcmc_obj,
-                                      params,
-                                      years,
-                                      stage_map) {
-  
-  posterior_names <- colnames(as.matrix(mcmc_obj))
-  
-  available_params <- params[
-    vapply(
-      params,
-      function(parameter) {
-        any(str_detect(
-          posterior_names,
-          paste0("^", parameter, "\\[")
-        ))
-      },
-      logical(1)
-    )
-  ]
-  
-  missing_params <- setdiff(
-    params,
-    available_params
-  )
-  
-  if (length(missing_params) > 0) {
-    message(
-      "The following abundance parameters were not found and will be skipped:\n",
-      paste(missing_params, collapse = ", ")
-    )
-  }
-  
-  if (length(available_params) == 0) {
-    stop("None of the requested abundance parameters were found.")
-  }
-  
-  MCMCsummary(
-    mcmc_obj,
-    params = available_params
-  ) %>%
-    as.data.frame() %>%
-    rownames_to_column("parameter") %>%
-    mutate(
-      parameter_base = str_extract(
-        parameter,
-        "^[^\\[]+"
-      ),
-      year_index = as.integer(
-        str_extract(
-          parameter,
-          "(?<=\\[)\\d+(?=\\])"
-        )
-      )
-    ) %>%
-    transmute(
-      stage = recode(
-        parameter_base,
-        !!!stage_map
-      ),
-      year = years[year_index],
-      mean = mean,
-      low = `2.5%`,
-      high = `97.5%`
-    )
-}
-
 
 # Format evidence results for console output
 format_evidence_lines <- function(evidence_df,

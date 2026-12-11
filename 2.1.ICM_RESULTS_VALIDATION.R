@@ -24,7 +24,7 @@ library(stringr)
 ################################################################################
 
 # load model results
-load("data/outputs/ICM_output_2026-12-10.RData")
+load("data/outputs/ICM_output_2026-12-11.RData")
 
 ################################################################################
 ############--------------- Load helper functions --------------################
@@ -63,8 +63,7 @@ wolf_stage_map <- c(
 
 aspen_stage_map <- c(
   aspen_R = "Realized density",
-  aspen_expected_R = "Conditional expected density",
-  aspen_K = "Equilibrium density"
+  aspen_expected_R = "Expected density"
 )
 
 ################################################################################
@@ -138,8 +137,7 @@ aspen_R_summ <- extract_abundance_summary(
   mcmc_obj = icm_clean,
   params = c(
     "aspen_R",
-    "aspen_expected_R",
-    "aspen_K"
+    "aspen_expected_R"
   ),
   years = community_years,
   stage_map = aspen_stage_map
@@ -203,7 +201,7 @@ aspen_obs_long <- make_observed_long(
   data = aspen_dat,
   year_col = "year",
   cols_map = c(
-    n_over_120_per_plot = "Conditional expected density"
+    n_over_120_per_plot = "Expected density"
   )
 )
 
@@ -212,10 +210,7 @@ aspen_obs_long <- bind_rows(
     mutate(stage = "Realized density"),
   
   aspen_obs_long %>%
-    mutate(stage = "Conditional expected density"),
-  
-  aspen_obs_long %>%
-    mutate(stage = "Equilibrium density")
+    mutate(stage = "Expected density")
 )
 
 ################################################################################
@@ -341,15 +336,13 @@ if (plot_aspen) {
     scale_color_manual(
       values = c(
         "Realized density" = "grey40",
-        "Conditional expected density" = "forestgreen",
-        "Equilibrium density" = "steelblue"
+        "Expected density" = "forestgreen"
       )
     ) +
     scale_fill_manual(
       values = c(
         "Realized density" = "grey40",
-        "Conditional expected density" = "forestgreen",
-        "Equilibrium density" = "steelblue"
+        "Expected density" = "forestgreen"
       )
     ) +
     theme_bw() +
@@ -358,7 +351,7 @@ if (plot_aspen) {
       y = "Stems > 120 cm per plot",
       color = NULL,
       fill = NULL,
-      title = "Estimated aspen recruitment dynamics",
+      title = "Estimated aspen stem density",
       subtitle = "Posterior means and 95% credible intervals; observations in black"
     ) +
     theme(

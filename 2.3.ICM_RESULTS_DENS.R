@@ -1,7 +1,20 @@
-### Integrated Community Model (ICM)
-### Coefficient density plots
-### Last updated: July 26, 2026
-### xprockox@gmail.com
+################################################################################
+### ------------------ Integrated Community Model (ICM) -------------------- ###
+### --------------------- Coefficient density plots ------------------------ ###
+### -------------------- Last updated: Dec. 11, 2026 ----------------------- ###
+### -------------------- Contact: xprockox@gmail.com ----------------------- ###
+################################################################################
+
+### This script does the following:
+###   1. Defines regression coefficient labels and species-specific model groups
+###   2. Cleans posterior samples and removes non-finite parameter columns
+###   3. Selects regression coefficients for visualization based on user settings
+###   4. Generates stacked posterior density plots of stage-specific elk and
+###      wolf survival regression coefficients
+###   5. Generates posterior density plots of grizzly, bison, and cougar
+###      population-process coefficients and aspen regression coefficients
+###   6. Visualizes the direction, magnitude, and uncertainty of estimated
+###      ecological and environmental effects across the community
 
 ################################################################################
 #########------------------- Load packages ---------------------################
@@ -16,7 +29,7 @@ library(stringr)
 ################################################################################
 
 # load model results
-load("data/outputs/ICM_output_2026-10-02.RData")
+load("data/outputs/ICM_output_2026-12-11.RData")
 
 ################################################################################
 #########---------------------- Settings -----------------------################
@@ -38,12 +51,13 @@ load("data/outputs/ICM_output_2026-10-02.RData")
 dens_coefs_elk <- "non_intercepts"
 dens_coefs_ya <- "non_intercepts"
 dens_coefs_wolf <- "all"
+dens_coefs_aspen <- "non_intercepts"
 
 ################################################################################
 ############--------------- Load helper functions --------------################
 ################################################################################
 
-# load model results
+# load helper functions
 source("2.0.ICM_RESULTS_HELPER_FUNCTIONS.R")
 
 ################################################################################
@@ -96,7 +110,12 @@ pretty_coef_labels <- c(
   # species-specific population-process coefficients
   beta1_griz_elkCalves = "Grizzly elk calves effect",
   beta1_bison_cull = "Bison cull/harvest effect",
-  beta1_cougar_elk = "Cougar elk effect"
+  beta1_cougar_elk = "Cougar elk effect",
+  
+  # aspen density
+  beta0_aspen = "Aspen density intercept",
+  beta1_aspen_elkN = "Aspen density elk effect",
+  beta2_aspen_bisonN = "Aspen density bison effect"
 )
 
 ################################################################################
@@ -164,6 +183,16 @@ wolf_model_specs <- list(
   )
 )
 
+aspen_model_specs <- list(
+  "Aspen density" = list(
+    intercept = "beta0_aspen",
+    terms = c(
+      elk_N_female = "beta1_aspen_elkN",
+      NR_Bison = "beta2_aspen_bisonN"
+    )
+  )
+)
+
 ################################################################################
 #########--------------- Clean posterior samples ---------------################
 ################################################################################
@@ -203,10 +232,18 @@ wolf_coef_names <- get_all_model_coef_names(
   include_intercepts = TRUE
 )
 
+# All aspen density regression coefficients
+aspen_coef_names <- get_all_model_coef_names(
+  model_specs = aspen_model_specs,
+  post_mat = post_mat,
+  include_intercepts = TRUE
+)
+
 # Inspect selected parameter names
 elk_coef_names
 ya_coef_names
 wolf_coef_names
+aspen_coef_names
 
 ################################################################################
 #########---------------- Elk density plots ---------------------###############
@@ -288,6 +325,26 @@ wolf_coef_plot <- make_coef_density_plot_stacked(
 )
 
 ################################################################################
+#########---------------- Aspen density plots -------------------###############
+################################################################################
+
+aspen_coef_plot <- make_coef_density_plot_stacked(
+  post_mat = post_mat,
+  coef_names = aspen_coef_names,
+  label_map = pretty_coef_labels,
+  keep = dens_coefs_aspen,
+  fill_color = "#228B22",
+  title = "Posterior distributions of aspen density coefficients",
+  effect_order = c(
+    "Intercept",
+    "Elk abundance",
+    "Bison abundance"
+  ),
+  model_order = "Aspen density",
+  scale_factor = 0.35
+)
+
+################################################################################
 #########----------- Population-process density plots ------------##############
 ################################################################################
 
@@ -323,6 +380,8 @@ wolf_coef_plot
 griz_coef_plot
 bison_coef_plot
 cougar_coef_plot
+
+aspen_coef_plot
 
 ################################################################################
 ################################################################################

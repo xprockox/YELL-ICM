@@ -1,7 +1,21 @@
-### Integrated Community Model (ICM)
-### Qualitative results summaries
-### Last updated: July 26, 2026
-### xprockox@gmail.com
+################################################################################
+### ------------------ Integrated Community Model (ICM) -------------------- ###
+### -------------------- Qualitative results summaries --------------------- ###
+### -------------------- Last updated: Dec. 11, 2026 ----------------------- ###
+### -------------------- Contact: xprockox@gmail.com ----------------------- ###
+################################################################################
+
+### This script does the following:
+###   1. Cleans posterior samples and defines regression coefficient labels
+###   2. Summarizes posterior regression coefficients and directional probabilities
+###   3. Classifies evidence for regression effects using nested 95%, 80%,
+###      and 50% posterior credible intervals
+###   4. Generates qualitative summaries of regression effects across the
+###      modeled ecological community
+###   5. Quantifies changes in elk and wolf abundance and stage distributions
+###      over the study period
+###   6. Quantifies changes in aspen stem density over the regression period
+###   7. Prints coefficient evidence and population change summaries
 
 ################################################################################
 #########------------------- Load packages ---------------------################
@@ -17,7 +31,7 @@ library(stringr)
 ################################################################################
 
 # load model results
-load("data/outputs/ICM_parallel_output_2026-07-24.RData")
+load("data/outputs/ICM_output_2026-12-11.RData")
 
 ################################################################################
 ############--------------- Load helper functions --------------################
@@ -60,6 +74,7 @@ pretty_coef_labels <- c(
   beta6_yaSurv_annualNpp = "YA survival annual NPP effect",
   beta7_yaSurv_browndown = "YA survival browndown effect",
   beta8_yaSurv_pdsi = "YA survival PDSI effect",
+  beta9_yaSurv_harvest = "YA survival harvest effect",
   
   # elk old-adult survival
   beta0_oaSurv = "OA survival intercept",
@@ -70,6 +85,7 @@ pretty_coef_labels <- c(
   beta6_oaSurv_annualNpp = "OA survival annual NPP effect",
   beta7_oaSurv_browndown = "OA survival browndown effect",
   beta8_oaSurv_pdsi = "OA survival PDSI effect",
+  beta9_oaSurv_harvest = "OA survival harvest effect",
   
   # wolf pup survival
   beta0_wpupSurv = "Wolf pup survival intercept",
@@ -86,7 +102,12 @@ pretty_coef_labels <- c(
   # population-process coefficients
   beta1_griz_elkCalves = "Grizzly elk calves effect",
   beta1_bison_cull = "Bison cull/harvest effect",
-  beta1_cougar_elk = "Cougar elk effect"
+  beta1_cougar_elk = "Cougar elk effect",
+  
+  # aspen density
+  beta0_aspen = "Aspen density intercept",
+  beta1_aspen_elkN = "Aspen density elk effect",
+  beta2_aspen_bisonN = "Aspen density bison effect"
 )
 
 ################################################################################
@@ -130,16 +151,28 @@ coef_evidence <- bind_rows(
   )
 
 strong_effects <- coef_evidence %>%
-  filter(evidence == "Strong")
+  filter(
+    evidence == "Strong",
+    !str_detect(label, regex("intercept", ignore_case = TRUE))
+  )
 
 moderate_effects <- coef_evidence %>%
-  filter(evidence == "Moderate")
+  filter(
+    evidence == "Moderate",
+    !str_detect(label, regex("intercept", ignore_case = TRUE))
+  )
 
 weak_effects <- coef_evidence %>%
-  filter(evidence == "Weak")
+  filter(
+    evidence == "Weak",
+    !str_detect(label, regex("intercept", ignore_case = TRUE))
+  )
 
 little_effects <- coef_evidence %>%
-  filter(evidence == "Little/none")
+  filter(
+    evidence == "Little/none",
+    !str_detect(label, regex("intercept", ignore_case = TRUE))
+  )
 
 # Inspect complete coefficient evidence table
 coef_evidence
@@ -212,6 +245,11 @@ wolf_stage_map <- c(
   wolf_N_tot = "Total wolves"
 )
 
+aspen_stage_map <- c(
+  aspen_R = "Realized density",
+  aspen_expected_R = "Expected density"
+)
+
 elk_N_summ <- extract_abundance_summary(
   mcmc_obj = icm_clean,
   params = c(
@@ -233,6 +271,16 @@ wolf_N_summ <- extract_abundance_summary(
   ),
   years = community_years,
   stage_map = wolf_stage_map
+)
+
+aspen_R_summ <- extract_abundance_summary(
+  mcmc_obj = icm_clean,
+  params = c(
+    "aspen_R",
+    "aspen_expected_R"
+  ),
+  years = community_years,
+  stage_map = aspen_stage_map
 )
 
 ################################################################################
@@ -415,6 +463,90 @@ wolf_last_stage_distribution <- wolf_stage_distribution %>%
   filter(year == wolf_last_year)
 
 ################################################################################
+#########---------------- Aspen density change ------------------###############
+################################################################################
+
+aspen_realized_df <- aspen_R_summ %>%
+  filter(stage == "Realized density") %>%
+  arrange(year) %>%
+  drop_na(mean)
+
+aspen_expected_df <- aspen_R_summ %>%
+  filter(stage == "Expected density") %>%
+  arrange(year) %>%
+  drop_na(mean)
+
+aspen_first_year <- min(aspen_realized_df$year)
+
+aspen_last_year <- max(aspen_realized_df$year)
+
+aspen_first_density <- aspen_realized_df %>%
+  filter(year == aspen_first_year) %>%
+  pull(mean)
+
+aspen_last_density <- aspen_realized_df %>%
+  filter(year == aspen_last_year) %>%
+  pull(mean)
+
+aspen_pct_change <- 100 * (
+  aspen_last_density - aspen_first_density
+) / aspen_first_density
+
+aspen_absolute_change <- (
+  aspen_last_density - aspen_first_density
+)
+
+aspen_annual_pct_change <- 100 * (
+  (aspen_last_density / aspen_first_density)^
+    (1 / (aspen_last_year - aspen_first_year)) - 1
+)
+
+# Expected density in the first and last regression years
+aspen_first_expected <- aspen_expected_df %>%
+  filter(year == aspen_first_year) %>%
+  pull(mean)
+
+aspen_last_expected <- aspen_expected_df %>%
+  filter(year == aspen_last_year) %>%
+  pull(mean)
+
+aspen_expected_pct_change <- 100 * (
+  aspen_last_expected - aspen_first_expected
+) / aspen_first_expected
+
+################################################################################
+#########--------------- Aspen regression effects ---------------###############
+################################################################################
+
+aspen_effect_names <- c(
+  "beta1_aspen_elkN",
+  "beta2_aspen_bisonN"
+)
+
+aspen_effect_summary <- bind_rows(
+  lapply(aspen_effect_names, function(parameter) {
+    
+    draws <- post_mat[, parameter]
+    
+    # Percentage change per 1-SD increase in abundance
+    pct_draws <- 100 * (exp(draws) - 1)
+    
+    tibble(
+      parameter = parameter,
+      label = pretty_coef_labels[[parameter]],
+      median_pct_change = median(pct_draws),
+      mean_pct_change = mean(pct_draws),
+      low = quantile(pct_draws, 0.025),
+      high = quantile(pct_draws, 0.975),
+      probability_negative = mean(draws < 0),
+      probability_positive = mean(draws > 0)
+    )
+  })
+)
+
+aspen_effect_summary
+
+################################################################################
 #########------------- Population change summaries -------------################
 ################################################################################
 
@@ -571,6 +703,78 @@ cat(
   "%\n"
 )
 
+cat(
+  "\n",
+  "----------------------------\n",
+  "------ ASPEN SUMMARY -------\n",
+  "----------------------------\n\n",
+  
+  "Realized stem density change\n",
+  "----------------------------\n",
+  
+  "Years: ",
+  aspen_first_year,
+  " to ",
+  aspen_last_year,
+  "\n",
+  
+  "First-year stems > 120 cm per plot: ",
+  round(aspen_first_density, 2),
+  "\n",
+  
+  "Last-year stems > 120 cm per plot: ",
+  round(aspen_last_density, 2),
+  "\n",
+  
+  "Absolute change in stems per plot: ",
+  round(aspen_absolute_change, 2),
+  "\n",
+  
+  "Total percent change: ",
+  round(aspen_pct_change, 1),
+  "%\n",
+  
+  "Geometric annual percent change: ",
+  round(aspen_annual_pct_change, 1),
+  "%\n\n",
+  
+  "Expected stem density change\n",
+  "----------------------------\n",
+  
+  "First-year expected stems per plot: ",
+  round(aspen_first_expected, 2),
+  "\n",
+  
+  "Last-year expected stems per plot: ",
+  round(aspen_last_expected, 2),
+  "\n",
+  
+  "Total percent change: ",
+  round(aspen_expected_pct_change, 1),
+  "%\n\n",
+  
+  "Herbivore regression effects\n",
+  "----------------------------\n",
+  
+  "Effects represent percentage changes in expected stem density\n",
+  "per one-standard-deviation increase in herbivore abundance,\n",
+  "holding the other herbivore constant.\n\n",
+  
+  paste(
+    sprintf(
+      "%s: %.1f%% (95%% CI: %.1f%% to %.1f%%); P(negative) = %.3f",
+      aspen_effect_summary$label,
+      aspen_effect_summary$median_pct_change,
+      aspen_effect_summary$low,
+      aspen_effect_summary$high,
+      aspen_effect_summary$probability_negative
+    ),
+    collapse = "\n"
+  ),
+  
+  "\n"
+)
+
 ################################################################################
 #########---------------- Optional inspection ------------------################
 ################################################################################
@@ -588,6 +792,17 @@ elk_last_stage_distribution
 
 wolf_first_stage_distribution
 wolf_last_stage_distribution
+
+# Annual aspen density estimates
+aspen_realized_df
+aspen_expected_df
+
+# Aspen regression coefficient evidence
+coef_evidence %>%
+  filter(parameter %in% aspen_effect_names)
+
+# Aspen regression effects on the natural scale
+aspen_effect_summary
 
 ################################################################################
 ################################################################################

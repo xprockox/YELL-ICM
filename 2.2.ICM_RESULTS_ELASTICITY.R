@@ -1,7 +1,19 @@
-### Integrated Community Model (ICM)
-### Elk elasticity analysis
-### Last updated: July 26, 2026
-### xprockox@gmail.com
+################################################################################
+### ------------------ Integrated Community Model (ICM) -------------------- ###
+### ---------------------- Elk elasticity analysis ------------------------- ###
+### -------------------- Last updated: Dec. 11, 2026 ----------------------- ###
+### -------------------- Contact: xprockox@gmail.com ----------------------- ###
+################################################################################
+
+### This script does the following:
+###   1. Cleans posterior samples and extracts annual elk vital-rate summaries
+###   2. Constructs annual stage-structured female elk projection matrices
+###      using posterior mean vital rates
+###   3. Calculates annual asymptotic population growth rates (lambda)
+###   4. Calculates elasticities of population growth to projection-matrix
+###      elements representing recruitment, survival, and stage transitions
+###   5. Summarizes and ranks elasticities across years
+###   6. Visualizes temporal variation in population growth and elasticities
 
 ################################################################################
 #########------------------- Load packages ---------------------################

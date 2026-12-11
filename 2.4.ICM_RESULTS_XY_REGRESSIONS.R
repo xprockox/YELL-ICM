@@ -1,7 +1,21 @@
-### Integrated Community Model (ICM)
-### Survival-abundance regression line plots
-### Last updated: July 26, 2026
-### xprockox@gmail.com
+################################################################################
+### ------------------ Integrated Community Model (ICM) -------------------- ###
+### ---------------- Abundance-response regression plots ------------------- ###
+### -------------------- Last updated: Dec. 11, 2026 ----------------------- ###
+### -------------------- Contact: xprockox@gmail.com ----------------------- ###
+################################################################################
+
+### This script does the following:
+###   1. Cleans posterior samples and defines species-specific regression models
+###   2. Defines abundance predictors and their standardization parameters
+###   3. Extracts annual posterior estimates of abundance and response variables
+###   4. Aligns lagged abundance predictors with annual response estimates
+###   5. Constructs conditional regression curves and 95% credible intervals
+###      with nonfocal predictors held at their standardization means
+###   6. Visualizes relationships between species abundance and stage-specific
+###      elk and wolf survival
+###   7. Visualizes relationships between elk and bison abundance and aspen
+###      stem density
 
 ################################################################################
 #########------------------- Load packages ---------------------################
@@ -17,13 +31,13 @@ library(stringr)
 ################################################################################
 
 # load model results
-load("data/outputs/ICM_parallel_output_2026-07-24.RData")
+load("data/outputs/ICM_output_2026-12-11.RData")
 
 ################################################################################
 ############--------------- Load helper functions --------------################
 ################################################################################
 
-source("ICM_RESULTS_HELPER_FUNCTIONS.R")
+source("2.0.ICM_RESULTS_HELPER_FUNCTIONS.R")
 
 ################################################################################
 #########----------------------- Settings ----------------------################
@@ -109,6 +123,19 @@ wolf_model_specs <- list(
       elk_N_female = "beta1_wadSurv_elkN",
       bison_N = "beta2_wadSurv_bisonN",
       wolf_N_tot = "beta3_wadSurv_wolfN"
+    )
+  )
+)
+
+aspen_model_specs <- list(
+  
+  "Aspen density" = list(
+    response_parameter = "aspen_R",
+    intercept = "beta0_aspen",
+    sigma = "aspen_sigma",
+    terms = c(
+      elk_N_female = "beta1_aspen_elkN",
+      bison_N = "beta2_aspen_bisonN"
     )
   )
 )
@@ -296,6 +323,47 @@ wolf_density_curve <- make_survival_abundance_curve(
 )
 
 ################################################################################
+#########---------------- Aspen line-plot data ------------------###############
+################################################################################
+
+aspen_elk_points <- make_aspen_abundance_points(
+  post_mat = post_mat,
+  model_specs = aspen_model_specs,
+  predictor_name = "elk_N_female",
+  predictor_specs = predictor_specs,
+  community_years = community_years,
+  regression_years = regression_years
+)
+
+aspen_elk_curve <- make_aspen_abundance_curve(
+  post_mat = post_mat,
+  model_specs = aspen_model_specs,
+  predictor_name = "elk_N_female",
+  predictor_specs = predictor_specs,
+  point_df = aspen_elk_points,
+  length_out = curve_length
+)
+
+
+aspen_bison_points <- make_aspen_abundance_points(
+  post_mat = post_mat,
+  model_specs = aspen_model_specs,
+  predictor_name = "bison_N",
+  predictor_specs = predictor_specs,
+  community_years = community_years,
+  regression_years = regression_years
+)
+
+aspen_bison_curve <- make_aspen_abundance_curve(
+  post_mat = post_mat,
+  model_specs = aspen_model_specs,
+  predictor_name = "bison_N",
+  predictor_specs = predictor_specs,
+  point_df = aspen_bison_points,
+  length_out = curve_length
+)
+
+################################################################################
 #########--------------------- Elk plots ------------------------###############
 ################################################################################
 
@@ -353,6 +421,24 @@ wolf_density_plot <- plot_survival_abundance(
 )
 
 ################################################################################
+#########-------------------- Aspen plots -----------------------###############
+################################################################################
+
+aspen_elk_plot <- plot_aspen_abundance(
+  point_df = aspen_elk_points,
+  curve_df = aspen_elk_curve,
+  x_label = predictor_specs$elk_N_female$label,
+  title = "Estimated relationship between elk abundance and aspen density"
+)
+
+aspen_bison_plot <- plot_aspen_abundance(
+  point_df = aspen_bison_points,
+  curve_df = aspen_bison_curve,
+  x_label = predictor_specs$bison_N$label,
+  title = "Estimated relationship between bison abundance and aspen density"
+)
+
+################################################################################
 #########--------------------- View plots -----------------------###############
 ################################################################################
 
@@ -366,6 +452,10 @@ elk_density_plot
 wolf_elk_plot
 wolf_bison_plot
 wolf_density_plot
+
+# Aspen density-abundance pairings
+aspen_elk_plot
+aspen_bison_plot
 
 ################################################################################
 ################################################################################
