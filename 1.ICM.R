@@ -248,7 +248,7 @@ aspen_log_R_data <- log(aspen_dat$n_over_120_per_plot)
 
 # exclude observations prior to the modeled period
 aspen_log_R_data[
-  seq_len(regression_start_idx - 2)
+  seq_len(regression_start_idx - 1)
 ] <- NA_real_
 
 ################################################################################
@@ -915,38 +915,22 @@ icm_code <- nimbleCode({
   beta1_aspen_elkN ~ dnorm(0, 1 / 1^2)
   beta2_aspen_bisonN ~ dnorm(0, 1 / 1^2)
   
-  # temporal persistence
-  phi_aspen ~ dbeta(2, 2)
-  
   # residual variation
   aspen_sigma ~ dunif(0.01, 2)
   aspen_tau <- 1 / aspen_sigma^2
   
-  # initial aspen state
-  aspen_log_R[regression_start_idx - 1] ~ dnorm(0, 1 / 2^2)
-  
-  # aspen dynamics
+  # aspen regression
   for (t in regression_start_idx:n_years) {
     
-    # equilibrium recruited stem density
-    aspen_log_K[t] <-
+    aspen_mu[t] <-
       beta0_aspen +
       beta1_aspen_elkN * elk_N_female_std[t - 1] +
       beta2_aspen_bisonN * bison_N_std[t - 1]
     
-    # expected annual recruited stem density (log scale)
-    aspen_mu[t] <-
-      phi_aspen * aspen_log_R[t - 1] +
-      (1 - phi_aspen) * aspen_log_K[t]
-    
-    # stochastic aspen dynamics
     aspen_log_R[t] ~ dnorm(aspen_mu[t], aspen_tau)
     
-    # back-transform to natural scale
     aspen_R[t] <- exp(aspen_log_R[t])
-    aspen_K[t] <- exp(aspen_log_K[t])
     
-    # conditional expected density
     aspen_expected_R[t] <-
       exp(aspen_mu[t] + aspen_sigma^2 / 2)
   }
@@ -1110,7 +1094,7 @@ make_icm_inits <- function() {
   ] <- NA
   
   aspen_log_R_init[
-    seq_len(regression_start_idx - 2)
+    seq_len(regression_start_idx - 1)
   ] <- NA
   
   list(
@@ -1214,7 +1198,6 @@ make_icm_inits <- function() {
     beta0_aspen = 0.6,
     beta1_aspen_elkN = -1,
     beta2_aspen_bisonN = 0.3,
-    phi_aspen = 0.35,
     aspen_sigma = 0.4,
     aspen_log_R = aspen_log_R_init
   )
@@ -1295,10 +1278,10 @@ icm_params <- c(
   "beta0_aspen",
   "beta1_aspen_elkN",
   "beta2_aspen_bisonN",
-  "phi_aspen",
   "aspen_sigma",
   "aspen_R",
-  "aspen_K",
+  "aspen_log_R",
+  "aspen_mu",
   "aspen_expected_R",
   
   # all remaining parameters must be monitored to retroactively calculate WAIC
@@ -1349,8 +1332,8 @@ run_one_chain <- function(chain_id,
 # MCMC settings
 set.seed(17)
 nc <- 3
-ni <- 200000
-nb <- 40000
+ni <- 200
+nb <- 40
 th <- 4
 
 # stamp start time to calculate total runtime after run
@@ -1393,6 +1376,7 @@ clusterExport(
     "cougars",
     "aspen_dat",
     "community_years",
+    "regression_start_year",
     "regression_start_idx"
   ),
   envir = environment()
@@ -1470,8 +1454,10 @@ save(
   run_time,
   drop_regression_years,
   n_years,
+  regression_start_year,
+  regression_start_idx,
   
-  file = "data/outputs/ICM_output_2026-12-10.RData"
+  file = "data/outputs/ICM_output_2026-12-11.RData"
   
 )
 
